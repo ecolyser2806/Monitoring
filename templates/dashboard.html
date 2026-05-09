@@ -1,0 +1,813 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EcoLyser · Device Monitor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root {
+  --bg:       #0d1117;
+  --surf:     #161b26;
+  --surf2:    #1e2737;
+  --surf3:    #242f42;
+  --border:   rgba(255,255,255,0.08);
+  --border2:  rgba(255,255,255,0.04);
+  --text:     #e6edf3;
+  --t2:       #8b949e;
+  --t3:       #3d4f67;
+  --accent:   #3b82f6;
+  --ag:       rgba(59,130,246,0.12);
+  --red:      #f43f5e;
+  --rg:       rgba(244,63,94,0.12);
+  --amber:    #f59e0b;
+  --amg:      rgba(245,158,11,0.12);
+  --green:    #22c55e;
+  --gg:       rgba(34,197,94,0.12);
+  --teal:     #14b8a6;
+  --tg:       rgba(20,184,166,0.12);
+  --r:        10px;
+  --font:     'Plus Jakarta Sans', sans-serif;
+  --mono:     'JetBrains Mono', monospace;
+}
+*, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+html { font-size:14px; }
+body { font-family:var(--font); background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
+::-webkit-scrollbar { width:5px; } ::-webkit-scrollbar-thumb { background:var(--surf2); border-radius:3px; }
+
+/* ── Topbar ── */
+.topbar {
+  height:58px; display:flex; align-items:center; justify-content:space-between;
+  padding:0 24px; background:var(--surf); border-bottom:1px solid var(--border);
+  position:sticky; top:0; z-index:300; gap:12px;
+}
+.brand { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+.brand-ico {
+  width:34px; height:34px; background:var(--accent); border-radius:9px;
+  display:flex; align-items:center; justify-content:center;
+  box-shadow:0 0 16px rgba(59,130,246,.35);
+}
+.brand-name { font-size:15px; font-weight:800; letter-spacing:-.02em; }
+.brand-name em { color:var(--t2); font-style:normal; font-weight:500; }
+
+.topbar-mid { flex:1; display:flex; justify-content:center; }
+.live-pill {
+  display:inline-flex; align-items:center; gap:7px;
+  background:var(--gg); border:1px solid rgba(34,197,94,.25);
+  border-radius:20px; padding:5px 14px;
+  font-size:12px; font-weight:700; color:var(--green); letter-spacing:.05em;
+}
+.live-dot { width:7px; height:7px; border-radius:50%; background:var(--green); animation:blink 2s infinite; }
+@keyframes blink { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(34,197,94,.4)} 50%{opacity:.5;box-shadow:0 0 0 4px rgba(34,197,94,0)} }
+
+.topbar-right { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+#clock { font-family:var(--mono); font-size:12px; color:var(--t2); }
+#ts    { font-family:var(--mono); font-size:11px; color:var(--t3); display:none; }
+
+.btn {
+  display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
+  font-family:var(--font); font-size:13px; font-weight:600;
+  padding:7px 14px; border-radius:8px; border:1px solid var(--border);
+  background:var(--surf2); color:var(--text); cursor:pointer; transition:all .18s; text-decoration:none;
+}
+.btn:hover { border-color:rgba(255,255,255,.16); background:var(--surf3); }
+.btn-blue { background:var(--accent); border-color:var(--accent); color:#fff; }
+.btn-blue:hover { background:#2563eb; border-color:#2563eb; box-shadow:0 4px 16px rgba(59,130,246,.35); color:#fff; }
+.btn-ghost { background:transparent; border-color:transparent; color:var(--t2); }
+.btn-ghost:hover { background:var(--surf2); border-color:var(--border); color:var(--text); }
+
+/* ── Page ── */
+.page { padding:24px 24px 80px; max-width:1500px; margin:0 auto; }
+
+.pg-header { display:flex; align-items:flex-end; justify-content:space-between; margin-bottom:22px; }
+.pg-title { font-size:21px; font-weight:800; letter-spacing:-.03em; }
+.pg-sub { font-size:13px; color:var(--t2); margin-top:3px; }
+
+/* ── KPI Cards ── */
+.kpi-row { display:grid; grid-template-columns:repeat(5,1fr); gap:13px; margin-bottom:20px; }
+@media(max-width:1100px){ .kpi-row{ grid-template-columns:repeat(3,1fr); } }
+@media(max-width:760px) { .kpi-row{ grid-template-columns:repeat(2,1fr); } }
+
+.kpi {
+  background:var(--surf); border:1px solid var(--border); border-radius:var(--r);
+  padding:18px 20px; position:relative; overflow:hidden;
+  cursor:pointer; transition:all .2s; user-select:none;
+  animation:fadeUp .35s ease both;
+}
+.kpi:nth-child(1){animation-delay:.04s} .kpi:nth-child(2){animation-delay:.08s}
+.kpi:nth-child(3){animation-delay:.12s} .kpi:nth-child(4){animation-delay:.16s}
+.kpi:nth-child(5){animation-delay:.20s}
+
+@keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+
+.kpi:hover { transform:translateY(-2px); box-shadow:0 8px 24px rgba(0,0,0,.3); }
+.kpi.blue:hover  { border-color:var(--accent); box-shadow:0 8px 24px rgba(59,130,246,.2); }
+.kpi.red:hover   { border-color:var(--red);    box-shadow:0 8px 24px rgba(244,63,94,.2); }
+.kpi.amber:hover { border-color:var(--amber);  box-shadow:0 8px 24px rgba(245,158,11,.2); }
+.kpi.green:hover { border-color:var(--green);  box-shadow:0 8px 24px rgba(34,197,94,.2); }
+.kpi.teal:hover  { border-color:var(--teal);   box-shadow:0 8px 24px rgba(20,184,166,.2); }
+
+.kpi-stripe {
+  position:absolute; top:0; left:0; right:0; height:3px; border-radius:var(--r) var(--r) 0 0;
+}
+.kpi.blue  .kpi-stripe { background:var(--accent); }
+.kpi.red   .kpi-stripe { background:var(--red); }
+.kpi.amber .kpi-stripe { background:var(--amber); }
+.kpi.green .kpi-stripe { background:var(--green); }
+.kpi.teal  .kpi-stripe { background:var(--teal); }
+
+.kpi-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+.kpi-label { font-size:11px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--t2); }
+.kpi-icon { font-size:16px; opacity:.6; }
+
+.kpi-val { font-size:36px; font-weight:800; letter-spacing:-.05em; line-height:1; margin-bottom:6px; }
+.kpi.blue  .kpi-val { color:var(--accent); }
+.kpi.red   .kpi-val { color:var(--red); }
+.kpi.amber .kpi-val { color:var(--amber); }
+.kpi.green .kpi-val { color:var(--green); }
+.kpi.teal  .kpi-val { color:var(--teal); }
+
+.kpi-hint { font-size:11px; color:var(--t3); display:flex; align-items:center; gap:6px; }
+.kpi-click-tip {
+  margin-top:10px; padding-top:9px; border-top:1px solid var(--border2);
+  font-size:10px; font-weight:600; letter-spacing:.04em; text-transform:uppercase;
+  display:flex; align-items:center; gap:5px;
+}
+.kpi.blue  .kpi-click-tip { color:var(--accent); }
+.kpi.red   .kpi-click-tip { color:var(--red); }
+.kpi.amber .kpi-click-tip { color:var(--amber); }
+.kpi.green .kpi-click-tip { color:var(--green); }
+.kpi.teal  .kpi-click-tip { color:var(--teal); }
+.kpi.teal .kpi-click-tip  { opacity:.8; }
+
+/* ── Charts ── */
+.charts-row { display:grid; grid-template-columns:280px 1fr; gap:13px; margin-bottom:20px; }
+.card { background:var(--surf); border:1px solid var(--border); border-radius:var(--r); padding:20px; }
+.card-hd { margin-bottom:16px; }
+.card-title { font-size:13px; font-weight:700; letter-spacing:-.01em; }
+.card-sub { font-size:11px; color:var(--t3); margin-top:2px; }
+.chart-box { position:relative; height:210px; }
+
+/* ── Section ── */
+.sec-row { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.sec-label { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--t3); }
+
+/* ── Toolbar ── */
+.toolbar { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+.s-wrap { position:relative; flex:1; max-width:280px; }
+.s-wrap svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
+.s-in {
+  width:100%; height:36px; background:var(--surf2); border:1px solid var(--border);
+  border-radius:7px; color:var(--text); font-family:var(--font); font-size:13px;
+  padding:0 12px 0 33px; outline:none; transition:border-color .18s;
+}
+.s-in::placeholder { color:var(--t3); } .s-in:focus { border-color:var(--accent); }
+
+.chip-row { display:flex; gap:6px; }
+.chip {
+  height:34px; padding:0 14px; border-radius:7px; border:1px solid var(--border);
+  background:transparent; color:var(--t2); font-family:var(--font); font-size:12px;
+  font-weight:600; cursor:pointer; transition:all .18s;
+}
+.chip:hover { color:var(--text); border-color:rgba(255,255,255,.15); }
+.chip.on { background:var(--ag); border-color:var(--accent); color:var(--accent); }
+
+/* ── State grid ── */
+.state-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(262px,1fr)); gap:12px; }
+.sc {
+  background:var(--surf); border:1px solid var(--border); border-radius:var(--r);
+  padding:17px 19px; display:flex; flex-direction:column; gap:10px;
+  text-decoration:none; color:inherit; transition:all .18s; cursor:pointer;
+}
+.sc:hover { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent),0 8px 24px rgba(0,0,0,.3); transform:translateY(-1px); }
+.sc-top { display:flex; justify-content:space-between; align-items:flex-start; }
+.sc-name { font-size:15px; font-weight:700; letter-spacing:-.02em; }
+.sc-cnt  { font-size:30px; font-weight:800; letter-spacing:-.05em; color:var(--accent); line-height:1; }
+.sev-bar { height:5px; background:var(--surf2); border-radius:3px; display:flex; gap:2px; overflow:hidden; }
+.sb { border-radius:3px; transition:width .6s cubic-bezier(.34,1.56,.64,1); }
+.sb.r { background:var(--red); } .sb.a { background:var(--amber); } .sb.g { background:var(--green); }
+.pills { display:flex; gap:5px; flex-wrap:wrap; }
+.pill { font-size:10px; font-weight:700; padding:3px 8px; border-radius:20px; }
+.pill.r { background:var(--rg); color:var(--red); }
+.pill.a { background:var(--amg); color:var(--amber); }
+.pill.g { background:var(--gg); color:var(--green); }
+.sc-foot {
+  display:flex; justify-content:space-between; align-items:center;
+  font-size:11px; color:var(--t3); font-weight:600;
+  padding-top:8px; border-top:1px solid var(--border2);
+}
+.sc-worst { color:var(--red); font-family:var(--mono); font-size:11px; }
+
+/* Loader / empty */
+.loader { display:flex; flex-direction:column; align-items:center; justify-content:center; height:300px; gap:14px; grid-column:1/-1; }
+.spinner { width:30px; height:30px; border:2px solid var(--surf2); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; }
+@keyframes spin { to{transform:rotate(360deg)} }
+.loader p { font-family:var(--mono); font-size:12px; color:var(--t3); }
+.empty { display:flex; flex-direction:column; align-items:center; justify-content:center; height:200px; gap:10px; color:var(--t3); font-size:13px; grid-column:1/-1; }
+
+/* ── DRAWER ── */
+.drawer-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.6); z-index:400;
+  opacity:0; pointer-events:none; transition:opacity .25s;
+  backdrop-filter:blur(4px);
+}
+.drawer-overlay.open { opacity:1; pointer-events:all; }
+
+.drawer {
+  position:fixed; top:0; right:0; bottom:0; width:min(520px,100vw);
+  background:var(--surf); border-left:1px solid var(--border);
+  z-index:500; display:flex; flex-direction:column;
+  transform:translateX(100%); transition:transform .28s cubic-bezier(.4,0,.2,1);
+  box-shadow:-8px 0 48px rgba(0,0,0,.5);
+}
+.drawer.open { transform:translateX(0); }
+
+.drawer-head {
+  padding:18px 20px; border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between; flex-shrink:0;
+}
+.drawer-title { font-size:16px; font-weight:800; letter-spacing:-.02em; }
+.drawer-badge {
+  font-size:11px; font-weight:700; padding:3px 9px; border-radius:20px; margin-left:10px;
+}
+.drawer-close {
+  width:32px; height:32px; border-radius:7px; border:1px solid var(--border);
+  background:transparent; color:var(--t2); cursor:pointer; font-size:18px; line-height:1;
+  display:flex; align-items:center; justify-content:center; transition:all .18s; flex-shrink:0;
+}
+.drawer-close:hover { background:var(--surf2); color:var(--text); }
+
+.drawer-search {
+  padding:12px 16px; border-bottom:1px solid var(--border); flex-shrink:0;
+}
+.ds-wrap { position:relative; }
+.ds-wrap svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--t3); pointer-events:none; }
+.ds-in {
+  width:100%; height:36px; background:var(--surf2); border:1px solid var(--border);
+  border-radius:7px; color:var(--text); font-family:var(--font); font-size:13px;
+  padding:0 12px 0 33px; outline:none; transition:border-color .18s;
+}
+.ds-in::placeholder { color:var(--t3); } .ds-in:focus { border-color:var(--accent); }
+
+.drawer-body { flex:1; overflow-y:auto; padding:0; }
+
+.drawer-group-header {
+  padding:10px 16px 6px;
+  font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase;
+  color:var(--t3); position:sticky; top:0; background:var(--surf); z-index:1;
+  border-bottom:1px solid var(--border2);
+}
+
+.drawer-item {
+  display:flex; align-items:center; gap:12px; padding:13px 16px;
+  border-bottom:1px solid var(--border2); transition:background .12s;
+}
+.drawer-item:hover { background:rgba(255,255,255,.03); }
+.drawer-item:last-child { border-bottom:none; }
+
+.di-icon {
+  width:36px; height:36px; border-radius:8px; flex-shrink:0;
+  display:flex; align-items:center; justify-content:center; font-size:14px;
+}
+.di-icon.r { background:var(--rg); } .di-icon.a { background:var(--amg); }
+.di-icon.g { background:var(--gg); } .di-icon.t { background:var(--tg); }
+
+.di-info { flex:1; min-width:0; }
+.di-site { font-size:13px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.di-meta { font-size:11px; color:var(--t2); margin-top:2px; font-family:var(--mono); }
+
+.di-right { text-align:right; flex-shrink:0; }
+.di-dur  { font-family:var(--mono); font-size:12px; font-weight:500; }
+.di-state { font-size:10px; color:var(--t3); margin-top:2px; }
+.dur-r { color:var(--red); } .dur-a { color:var(--amber); }
+.dur-g { color:var(--green); } .dur-t { color:var(--teal); }
+
+.drawer-empty { display:flex; flex-direction:column; align-items:center; justify-content:center; height:200px; gap:10px; color:var(--t3); font-size:13px; }
+
+.drawer-foot { padding:14px 16px; border-top:1px solid var(--border); flex-shrink:0; font-family:var(--mono); font-size:11px; color:var(--t3); }
+
+/* ── QR Modal ── */
+.qr-overlay {
+  position:fixed; inset:0; background:rgba(0,0,0,.7); z-index:600;
+  display:flex; align-items:center; justify-content:center;
+  opacity:0; pointer-events:none; transition:opacity .2s; backdrop-filter:blur(6px);
+}
+.qr-overlay.open { opacity:1; pointer-events:all; }
+.qr-box {
+  background:var(--surf); border:1px solid var(--border); border-radius:16px;
+  padding:32px; max-width:360px; width:90%; text-align:center;
+  transform:scale(.95); transition:transform .2s;
+  box-shadow:0 24px 64px rgba(0,0,0,.6);
+}
+.qr-overlay.open .qr-box { transform:scale(1); }
+.qr-box h2 { font-size:18px; font-weight:800; margin-bottom:4px; }
+.qr-box p  { font-size:13px; color:var(--t2); margin-bottom:20px; }
+#qr-render { display:flex; justify-content:center; margin-bottom:20px; }
+#qr-render canvas { border-radius:8px; }
+.qr-url {
+  font-family:var(--mono); font-size:13px; background:var(--surf2);
+  border:1px solid var(--border); border-radius:7px; padding:10px 14px;
+  color:var(--accent); word-break:break-all; margin-bottom:16px;
+}
+.qr-hint { font-size:12px; color:var(--t3); margin-bottom:18px; }
+
+/* Progress */
+#prog { position:fixed; bottom:0; left:0; height:2px; background:var(--accent); transition:width 1s linear; z-index:999; opacity:.55; }
+
+/* ── Mobile Banner ── */
+.mobile-banner {
+  background:linear-gradient(90deg,rgba(20,184,166,.12),rgba(59,130,246,.08));
+  border-bottom:1px solid rgba(20,184,166,.2);
+  padding:8px 24px; display:flex; align-items:center; justify-content:space-between; gap:12px;
+  font-size:12px; color:var(--t2);
+}
+.mb-url {
+  font-family:var(--mono); font-size:12px; color:var(--teal);
+  background:rgba(20,184,166,.1); border:1px solid rgba(20,184,166,.2);
+  border-radius:6px; padding:4px 10px; cursor:pointer; transition:all .18s;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:380px;
+}
+.mb-url:hover { background:rgba(20,184,166,.18); }
+.mb-left { display:flex; align-items:center; gap:8px; flex-shrink:0; }
+.mb-right { display:flex; align-items:center; gap:8px; }
+@media(max-width:600px){ .mobile-banner{ display:none; } }
+</style>
+</head>
+<body>
+
+<!-- Topbar -->
+<header class="topbar">
+  <div class="brand">
+    <div class="brand-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></div>
+    <div class="brand-name">EcoLyser <em>/ Monitor</em></div>
+  </div>
+  <div class="topbar-mid">
+    <div class="live-pill"><span class="live-dot"></span>LIVE — refreshes every 30s</div>
+  </div>
+  <div class="topbar-right">
+    <span id="clock"></span>
+    <button class="btn btn-ghost" onclick="openQR()">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      Open on Phone
+    </button>
+    <a href="/download_excel" class="btn btn-blue">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      Export
+    </a>
+  </div>
+</header>
+
+<!-- Mobile Access Banner -->
+<div class="mobile-banner" id="mobile-banner" style="display:none">
+  <div class="mb-left">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+    <span style="font-weight:600;color:var(--text)">Open on phone:</span>
+  </div>
+  <div class="mb-url" id="mb-url-text" onclick="copyUrl()" title="Click to copy"></div>
+  <div class="mb-right">
+    <button class="btn" style="height:30px;padding:0 12px;font-size:12px" onclick="copyUrl()">Copy</button>
+    <button class="btn btn-blue" style="height:30px;padding:0 12px;font-size:12px" onclick="openQR()">
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="3" width="5" height="5"/><rect x="16" y="3" width="5" height="5"/><rect x="3" y="16" width="5" height="5"/><path d="M21 16h-3v3"/><path d="M21 21v-1"/><path d="M16 21h1"/><path d="M16 16v1"/></svg>
+      QR Code
+    </button>
+  </div>
+</div>
+
+<main class="page">
+  <div class="pg-header">
+    <div>
+      <div class="pg-title">Device Offline Dashboard</div>
+      <div class="pg-sub">Click any card to view full device list</div>
+    </div>
+    <div id="ts"></div>
+  </div>
+
+  <!-- KPI -->
+  <div class="kpi-row">
+    <div class="kpi blue" onclick="openDrawer('total')">
+      <div class="kpi-stripe"></div>
+      <div class="kpi-header">
+        <div class="kpi-label">Total Offline</div>
+        <div class="kpi-icon">📡</div>
+      </div>
+      <div class="kpi-val" id="k-total">—</div>
+      <div class="kpi-hint" id="k-states">Across — states</div>
+      <div class="kpi-click-tip">↗ View all offline sites</div>
+    </div>
+    <div class="kpi red" onclick="openDrawer('critical')">
+      <div class="kpi-stripe"></div>
+      <div class="kpi-header">
+        <div class="kpi-label">Critical &gt;24h</div>
+        <div class="kpi-icon">🔴</div>
+      </div>
+      <div class="kpi-val" id="k-crit">—</div>
+      <div class="kpi-hint">Immediate action needed</div>
+      <div class="kpi-click-tip">↗ View critical sites</div>
+    </div>
+    <div class="kpi amber" onclick="openDrawer('warning')">
+      <div class="kpi-stripe"></div>
+      <div class="kpi-header">
+        <div class="kpi-label">Warning 1–24h</div>
+        <div class="kpi-icon">🟡</div>
+      </div>
+      <div class="kpi-val" id="k-warn">—</div>
+      <div class="kpi-hint">Monitor closely</div>
+      <div class="kpi-click-tip">↗ View warning sites</div>
+    </div>
+    <div class="kpi green" onclick="openDrawer('normal')">
+      <div class="kpi-stripe"></div>
+      <div class="kpi-header">
+        <div class="kpi-label">Recent &lt;1h</div>
+        <div class="kpi-icon">🟠</div>
+      </div>
+      <div class="kpi-val" id="k-norm">—</div>
+      <div class="kpi-hint">Likely transient</div>
+      <div class="kpi-click-tip">↗ View recent offline</div>
+    </div>
+    <div class="kpi teal" onclick="openDrawer('live')">
+      <div class="kpi-stripe"></div>
+      <div class="kpi-header">
+        <div class="kpi-label">Online / Live</div>
+        <div class="kpi-icon">🟢</div>
+      </div>
+      <div class="kpi-val" id="k-live">—</div>
+      <div class="kpi-hint">Heartbeat &lt;2 min · <span id="k-live-ts" style="color:var(--teal);opacity:.8"></span></div>
+      <div class="kpi-click-tip">↗ View live sites</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-row">
+    <div class="card">
+      <div class="card-hd"><div class="card-title">Severity Distribution</div><div class="card-sub">All offline devices</div></div>
+      <div class="chart-box"><canvas id="pieC"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-hd"><div class="card-title">Top States by Offline Count</div><div class="card-sub">Highest impact regions</div></div>
+      <div class="chart-box"><canvas id="barC"></canvas></div>
+    </div>
+  </div>
+
+  <!-- State grid -->
+  <div class="sec-row"><div class="sec-label">All States</div></div>
+  <div class="toolbar">
+    <div class="s-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="s-in" type="text" id="q" placeholder="Search state…">
+    </div>
+    <div class="chip-row">
+      <button class="chip on" data-f="all">All</button>
+      <button class="chip" data-f="critical">Critical</button>
+      <button class="chip" data-f="warning">Warning</button>
+      <button class="chip" data-f="normal">Recent</button>
+    </div>
+  </div>
+  <div class="state-grid" id="grid">
+    <div class="loader"><div class="spinner"></div><p>Loading device data…</p></div>
+  </div>
+</main>
+
+<!-- Drawer overlay -->
+<div class="drawer-overlay" id="overlay" onclick="closeDrawer()"></div>
+
+<!-- Drawer -->
+<div class="drawer" id="drawer">
+  <div class="drawer-head">
+    <div style="display:flex;align-items:center;gap:0">
+      <div class="drawer-title" id="d-title">Sites</div>
+      <div class="drawer-badge" id="d-badge"></div>
+    </div>
+    <button class="drawer-close" onclick="closeDrawer()">✕</button>
+  </div>
+  <div class="drawer-search">
+    <div class="ds-wrap">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="ds-in" type="text" id="d-q" placeholder="Search sites…" oninput="filterDrawer()">
+    </div>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+  <div class="drawer-foot" id="d-foot"></div>
+</div>
+
+<!-- QR / Mobile Modal -->
+<div class="qr-overlay" id="qr-overlay" onclick="closeQR(event)">
+  <div class="qr-box" onclick="event.stopPropagation()">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:6px;justify-content:center">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--teal)" stroke-width="2.2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18" stroke-width="2.5"/></svg>
+      <h2 style="margin:0">Open on Phone</h2>
+    </div>
+    <p>Scan the QR code or copy the link — your phone must be on the <strong>same WiFi network</strong>.</p>
+    <div id="qr-render"></div>
+    <div class="qr-url" id="qr-url">Loading…</div>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <button class="btn btn-blue" id="copy-btn" style="flex:1;justify-content:center" onclick="copyUrl()">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+        Copy Link
+      </button>
+      <a class="btn" id="open-link" href="#" target="_blank" style="flex:1;justify-content:center">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
+        Open
+      </a>
+    </div>
+    <div class="qr-hint">💡 Works on Android, iPhone, or any browser on your local network</div>
+    <button class="btn btn-ghost" style="width:100%;justify-content:center;margin-top:6px" onclick="closeQR(null)">Close</button>
+  </div>
+</div>
+
+<div id="prog" style="width:100%"></div>
+
+<script>
+const REFRESH = 30;
+let pieC, barC, store = {}, mode = 'all', drawerMode = '', drawerItems = [];
+
+/* Clock */
+function tickClock() { document.getElementById('clock').textContent = new Date().toLocaleTimeString('en-IN',{hour12:false}); }
+tickClock(); setInterval(tickClock, 1000);
+
+/* Chart init */
+function initCharts() {
+  Chart.defaults.color = '#3d4f67';
+  Chart.defaults.font  = { family:"'JetBrains Mono',monospace", size:11 };
+
+  pieC = new Chart(document.getElementById('pieC'), {
+    type:'doughnut',
+    data:{ labels:['Critical','Warning','Recent'],
+      datasets:[{ data:[0,0,0],
+        backgroundColor:['rgba(244,63,94,.8)','rgba(245,158,11,.8)','rgba(34,197,94,.8)'],
+        borderColor:'#161b26', borderWidth:4, hoverOffset:8 }]},
+    options:{ cutout:'68%', plugins:{ legend:{ position:'bottom',
+      labels:{ padding:16, pointStyle:'circle', usePointStyle:true, color:'#8b949e' } } },
+      animation:{duration:450} }
+  });
+
+  barC = new Chart(document.getElementById('barC'), {
+    type:'bar',
+    data:{ labels:[], datasets:[{ data:[],
+      backgroundColor:'rgba(59,130,246,.15)', borderColor:'rgba(59,130,246,.75)',
+      borderWidth:1.5, borderRadius:5, borderSkipped:false }]},
+    options:{ indexAxis:'y', plugins:{ legend:{display:false} },
+      scales:{
+        x:{ grid:{color:'rgba(255,255,255,.04)'}, border:{display:false}, ticks:{color:'#3d4f67'} },
+        y:{ grid:{display:false}, border:{display:false}, ticks:{color:'#8b949e'} }
+      }, animation:{duration:450} }
+  });
+}
+
+/* Format duration */
+function fmt(m){ m=Math.floor(m); const d=Math.floor(m/1440),h=Math.floor((m%1440)/60),mn=m%60; if(d>0)return`${d}d ${h}h ${mn}m`; if(h>0)return`${h}h ${mn}m`; return`${mn}m`; }
+
+/* State grid */
+function render() {
+  const {sf,sm} = store;
+  if (!sf) return;
+  const q = document.getElementById('q').value.toLowerCase();
+  const grid = document.getElementById('grid');
+
+  let entries = Object.entries(sf)
+    .filter(([s]) => !q || s.toLowerCase().includes(q))
+    .filter(([s]) => mode==='all' || (sm[s]?.[mode]||0)>0)
+    .sort((a,b) => b[1].length - a[1].length);
+
+  if (!entries.length) {
+    grid.innerHTML = `<div class="empty"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><line x1="9" y1="9" x2="15" y2="15"/><line x1="15" y1="9" x2="9" y2="15"/></svg>No states match</div>`;
+    return;
+  }
+
+  grid.innerHTML = entries.map(([state, devs]) => {
+    const m = sm[state]||{critical:0,warning:0,normal:0};
+    const t = devs.length;
+    const worst = devs[0]; // sorted desc
+    const cW = t?(m.critical/t*100).toFixed(1):0;
+    const aW = t?(m.warning/t*100).toFixed(1):0;
+    const nW = t?(m.normal/t*100).toFixed(1):0;
+    return `<a class="sc" href="/state/${encodeURIComponent(state)}">
+      <div class="sc-top"><div class="sc-name">${state}</div><div class="sc-cnt">${t}</div></div>
+      <div class="sev-bar">
+        ${m.critical?`<div class="sb r" style="width:${cW}%"></div>`:''}
+        ${m.warning?`<div class="sb a" style="width:${aW}%"></div>`:''}
+        ${m.normal?`<div class="sb g" style="width:${nW}%"></div>`:''}
+      </div>
+      <div class="pills">
+        ${m.critical?`<span class="pill r">${m.critical} Critical</span>`:''}
+        ${m.warning?`<span class="pill a">${m.warning} Warning</span>`:''}
+        ${m.normal?`<span class="pill g">${m.normal} Recent</span>`:''}
+      </div>
+      <div class="sc-foot">
+        <span>View details →</span>
+        ${worst?`<span class="sc-worst">${fmt(worst.minutes)} max</span>`:''}
+      </div>
+    </a>`;
+  }).join('');
+}
+
+/* Drawer */
+const DRAWER_CONFIG = {
+  total:    { title:'All Offline Sites',    badgeCls:'rg',   icon:'r', labelFn: d=>'Offline '+d.offline_duration },
+  critical: { title:'Critical Sites',       badgeCls:'rg',   icon:'r', labelFn: d=>d.offline_duration },
+  warning:  { title:'Warning Sites',        badgeCls:'amg',  icon:'a', labelFn: d=>d.offline_duration },
+  normal:   { title:'Recently Offline',     badgeCls:'gg',   icon:'g', labelFn: d=>d.offline_duration },
+  live:     { title:'Live / Online Sites',  badgeCls:'tg',   icon:'t', labelFn: d=>'Live' },
+};
+
+function openDrawer(type) {
+  drawerMode = type;
+  document.getElementById('d-q').value = '';
+  buildDrawer(type);
+  document.getElementById('overlay').classList.add('open');
+  document.getElementById('drawer').classList.add('open');
+  document.body.style.overflow = 'hidden';
+}
+function closeDrawer() {
+  document.getElementById('overlay').classList.remove('open');
+  document.getElementById('drawer').classList.remove('open');
+  document.body.style.overflow = '';
+}
+
+function buildDrawer(type) {
+  const cfg = DRAWER_CONFIG[type];
+  if (!cfg) return;
+
+  let items = [];
+  if (type === 'live') {
+    items = (store.live || []).map(d => ({ ...d, severity:'live', minutes: 0 }));
+  } else if (type === 'total') {
+    items = store.all || [];
+  } else {
+    items = (store.all || []).filter(d => d.severity === type);
+  }
+  drawerItems = items;
+
+  // Set header
+  document.getElementById('d-title').textContent = cfg.title;
+  const badge = document.getElementById('d-badge');
+  badge.textContent = ` ${items.length}`;
+  badge.style.cssText = `margin-left:10px;background:var(--${type==='live'?'tg':type==='critical'?'rg':type==='warning'?'amg':'gg'});color:var(--${type==='live'?'teal':type==='critical'?'red':type==='warning'?'amber':'green'});font-size:12px;font-weight:700;padding:3px 9px;border-radius:20px;`;
+
+  renderDrawerItems(items, type);
+}
+
+function renderDrawerItems(items, type) {
+  const body = document.getElementById('d-body');
+  const foot = document.getElementById('d-foot');
+
+  if (!items.length) {
+    body.innerHTML = `<div class="drawer-empty"><svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><polyline points="9 12 11 14 15 10"/></svg>No sites in this category</div>`;
+    foot.textContent = '';
+    return;
+  }
+
+  // Group by state
+  const groups = {};
+  items.forEach(d => {
+    const s = d.state || 'Unknown';
+    if (!groups[s]) groups[s] = [];
+    groups[s].push(d);
+  });
+
+  const sevCls = { critical:'r', warning:'a', normal:'g', live:'t' };
+  const durCls = { critical:'dur-r', warning:'dur-a', normal:'dur-g', live:'dur-t' };
+  const sevIcon = { critical:'⚠', warning:'⚡', normal:'◎', live:'●' };
+
+  body.innerHTML = Object.entries(groups).sort((a,b)=>b[1].length-a[1].length).map(([state, devs]) => {
+    const rows = devs.map(d => {
+      const sc = sevCls[d.severity]||'g';
+      const dc = durCls[d.severity]||'dur-g';
+      const dur = d.severity==='live' ? 'LIVE' : d.offline_duration;
+      return `<div class="drawer-item">
+        <div class="di-icon ${sc}">${sevIcon[d.severity]||'●'}</div>
+        <div class="di-info">
+          <div class="di-site">${d.site_name}</div>
+          <div class="di-meta">${d.device_id} · ${d.category}</div>
+        </div>
+        <div class="di-right">
+          <div class="di-dur ${dc}">${dur}</div>
+          <div class="di-state">${d.last_seen ? d.last_seen.split(' ')[1] : ''}</div>
+        </div>
+      </div>`;
+    }).join('');
+    return `<div class="drawer-group-header">${state} <span style="opacity:.5">(${devs.length})</span></div>${rows}`;
+  }).join('');
+
+  foot.textContent = `${items.length} sites · Sorted by state`;
+}
+
+function filterDrawer() {
+  const q = document.getElementById('d-q').value.toLowerCase();
+  const filtered = q ? drawerItems.filter(d =>
+    d.site_name.toLowerCase().includes(q) ||
+    (d.device_id||'').toLowerCase().includes(q) ||
+    (d.state||'').toLowerCase().includes(q)
+  ) : drawerItems;
+  renderDrawerItems(filtered, drawerMode);
+}
+
+/* QR code */
+let qrGenerated = false;
+function openQR() {
+  document.getElementById('qr-overlay').classList.add('open');
+  if (!qrGenerated && store.networkUrl) {
+    document.getElementById('qr-url').textContent = store.networkUrl;
+    document.getElementById('qr-render').innerHTML = '';
+    new QRCode(document.getElementById('qr-render'), {
+      text: store.networkUrl, width:200, height:200,
+      colorDark:'#e6edf3', colorLight:'#161b26', correctLevel:QRCode.CorrectLevel.M
+    });
+    qrGenerated = true;
+  }
+}
+function closeQR(e) {
+  if (e === null || e.target === document.getElementById('qr-overlay'))
+    document.getElementById('qr-overlay').classList.remove('open');
+}
+function copyUrl() {
+  const url = store.networkUrl;
+  if (!url) return;
+  navigator.clipboard.writeText(url).then(() => {
+    const btn = document.getElementById('copy-btn');
+    if (btn) { btn.textContent = '✓ Copied!'; setTimeout(()=>{ btn.innerHTML='<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg> Copy Link'; }, 2000); }
+  }).catch(()=>{ prompt('Copy this URL:', url); });
+}
+
+/* Fetch */
+async function load() {
+  try {
+    const r = await fetch('/data');
+    const d = await r.json();
+
+    document.getElementById('k-total').textContent = d.total_offline ?? '—';
+    document.getElementById('k-crit').textContent  = d.severity_totals.critical ?? '—';
+    document.getElementById('k-warn').textContent  = d.severity_totals.warning  ?? '—';
+    document.getElementById('k-norm').textContent  = d.severity_totals.normal   ?? '—';
+    document.getElementById('k-live').textContent  = (d.live_count !== undefined) ? d.live_count : '—';
+    const liveTs = document.getElementById('k-live-ts');
+    if (liveTs) liveTs.textContent = d.live_count > 0 ? `${d.live_count} sites` : 'none now';
+    document.getElementById('k-states').textContent = `Across ${Object.keys(d.state_counts).length} states`;
+    document.getElementById('ts').textContent      = 'Updated ' + d.as_of;
+    document.getElementById('ts').style.display    = 'block';
+
+    pieC.data.datasets[0].data = [d.severity_totals.critical, d.severity_totals.warning, d.severity_totals.normal];
+    pieC.update();
+    barC.data.labels = d.top_states.map(x=>x.state);
+    barC.data.datasets[0].data = d.top_states.map(x=>x.count);
+    barC.update();
+
+    store = { sf: d.state_frames, sm: d.state_meta, all: d.all_offline||[], live: d.live_sites||[], networkUrl: d.network_url };
+    render();
+
+    // Refresh drawer if open
+    if (document.getElementById('drawer').classList.contains('open')) buildDrawer(drawerMode);
+
+    // Mobile banner
+    if (d.network_url) {
+      const banner = document.getElementById('mobile-banner');
+      const mbUrl = document.getElementById('mb-url-text');
+      const openLink = document.getElementById('open-link');
+      if (banner) banner.style.display = 'flex';
+      if (mbUrl) mbUrl.textContent = d.network_url;
+      if (openLink) openLink.href = d.network_url;
+
+      document.getElementById('qr-url').textContent = d.network_url;
+      if (openLink) openLink.href = d.network_url;
+      if (!qrGenerated) {
+        document.getElementById('qr-render').innerHTML = '';
+        new QRCode(document.getElementById('qr-render'), {
+          text: d.network_url, width:200, height:200,
+          colorDark:'#e6edf3', colorLight:'#161b26', correctLevel:QRCode.CorrectLevel.M
+        });
+        qrGenerated = true;
+      }
+    }
+  } catch {
+    document.getElementById('grid').innerHTML = `<div class="empty">Server unreachable — retrying…</div>`;
+  }
+}
+
+/* Progress bar */
+let rem = REFRESH;
+const prog = document.getElementById('prog');
+setInterval(() => {
+  rem--;
+  prog.style.width = (rem/REFRESH*100)+'%';
+  if (rem <= 0) {
+    rem = REFRESH;
+    prog.style.transition = 'none'; prog.style.width = '100%';
+    setTimeout(() => { prog.style.transition = 'width 1s linear'; }, 50);
+    load();
+  }
+}, 1000);
+
+/* Events */
+document.getElementById('q').addEventListener('input', render);
+document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => {
+  document.querySelectorAll('.chip').forEach(x=>x.classList.remove('on'));
+  c.classList.add('on'); mode = c.dataset.f; render();
+}));
+document.addEventListener('keydown', e => { if(e.key==='Escape') { closeDrawer(); closeQR(null); } });
+
+initCharts(); load();
+</script>
+</body>
+</html>
